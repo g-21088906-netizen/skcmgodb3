@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SKCM Dashboard Lite v1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+--bg:#0f172a;--panel:#111827;--muted:#334155;--text:#e5e7eb;--accent:#38bdf8;
+--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--chip:#1f2937;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{position:sticky;top:0;z-index:50;background:linear-gradient(180deg,#0b1226,rgba(11,18,38,.8));backdrop-filter:blur(6px);border-bottom:1px solid #0b1226}
+.wrap{max-width:1200px;margin:auto;padding:16px}
+h1{font-size:1.25rem;margin:0 0 8px}
+.sub{opacity:.8;font-size:.9rem}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+nav button{border:1px solid #1f2937;background:#0b1226;color:#cbd5e1;padding:10px 12px;border-radius:10px;cursor:pointer}
+nav button.active{background:var(--accent);color:#001827;border-color:transparent;font-weight:700}
+main{max-width:1200px;margin:16px auto;padding:0 16px 64px}
+.panel{background:var(--panel);border:1px solid #1f2937;border-radius:14px;padding:16px;margin-bottom:16px}
+.grid{display:grid;gap:16px}
+@media(min-width:900px){.grid.cols-2{grid-template-columns:1fr 1fr}.grid.cols-3{grid-template-columns:1fr 1fr 1fr}}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row > *{flex:1 1 240px}
+label{display:block;font-size:.85rem;color:#a6b0bf;margin-bottom:6px}
+input[type="text"], input[type="number"], input[type="date"], select, textarea{
+width:100%;padding:10px 12px;border-radius:10px;border:1px solid #1f2937;background:#0b1226;color:#e5e7eb
+}
+textarea{min-height:92px;resize:vertical}
+.btn{padding:10px 12px;border-radius:10px;border:1px solid #1f2937;background:#0b1226;color:#e5e7eb;cursor:pointer}
+.btn.primary{background:var(--accent);color:#001827;border-color:transparent;font-weight:700}
+.btn.good{background:var(--ok);color:#032011;border-color:transparent}
+.btn.warn{background:var(--warn);color:#1f1300;border-color:transparent}
+.btn.bad{background:var(--bad);color:#2a0002;border-color:transparent}
+.pill{display:inline-block;padding:6px 10px;border-radius:999px;background:var(--chip);border:1px solid #1f2937;font-size:.8rem}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi .box{background:#0b1226;border:1px solid #1f2937;border-radius:12px;padding:12px}
+.kpi .t{font-size:.8rem;color:#a6b0bf}
+.kpi .v{font-size:1.6rem;font-weight:800}
+.table{width:100%;border-collapse:separate;border-spacing:0 8px}
+.table th,.table td{padding:10px 12px}
+.table thead th{font-size:.8rem;color:#a6b0bf;text-align:left}
+.table tbody tr{background:#0b1226;border:1px solid #1f2937}
+.table tbody tr td:first-child{border-top-left-radius:10px;border-bottom-left-radius:10px}
+.table tbody tr td:last-child{border-top-right-radius:10px;border-bottom-right-radius:10px}
+.right{text-align:right}
+.center{text-align:center}
+.muted{color:#94a3b8}
+.chipgrid{display:flex;gap:6px;flex-wrap:wrap}
+.hide{display:none}
+@media print{
+header, .noprint{display:none !important}
+body{background:#fff;color:#000}
+.panel{border:1px solid #ccc}
+}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap">
+<h1>SKCM Dashboard Lite <span class="pill">v1</span></h1>
+<div class="sub">Dashboard responsif — import CSV mentah & jalankan ringkasan automatik. Data disimpan setempat (localStorage).</div>
+<nav id="tabs" class="noprint">
+<button data-tab="enrol" class="active">Enrolmen</button>
+<button data-tab="akademik">Akademik</button>
+<button data-tab="hem">HEM</button>
+<button data-tab="koko">Kokurikulum</button>
+<button data-tab="penjaga">Penjaga</button>
+<button data-tab="sumber">Sumber</button>
+<button data-tab="arkib">Arkib</button>
+</nav>
+</div>
+</header>
+
+<main>
+<!-- ENROLMEN -->
+<section id="enrol" class="tab">
+<div class="panel">
+<div class="row">
+<div>
+<label>Import CSV Murid (mentah)</label>
+<input id="csvMurid" type="file" accept=".csv" />
+<div class="muted" style="margin-top:6px">
+Jangkaan lajur: <code>id,nama,jantina,kelas,tahun,yatim,rmt,keluarga,alamat</code>.
+<button class="btn" onclick="downloadTemplate('murid')">Templat CSV</button>
+</div>
+</div>
+<div>
+<label>Opsyen</label>
+<div class="row">
+<button class="btn" onclick="clearData()">Kosongkan Data</button>
+<button class="btn" onclick="window.print()">Cetak / PDF</button>
+<button class="btn" onclick="exportSnapshot()">Eksport Snapshot (JSON)</button>
+</div>
+</div>
+</div>
+</div>
+
+<div class="grid cols-2">
+<div class="panel">
+<div class="kpi">
+<div class="box"><div class="t">Jumlah Murid</div><div class="v" id="kpi_total">0</div></div>
+<div class="box"><div class="t">Murid Lelaki</div><div class="v" id="kpi_L">0</div></div>
+<div class="box"><div class="t">Murid Perempuan</div><div class="v" id="kpi_P">0</div></div>
+<div class="box"><div class="t">Jumlah Kelas</div><div class="v" id="kpi_kelas">0</div></div>
+</div>
+<div class="row" style="margin-top:12px">
+<div><canvas id="chartKelas" height="140"></canvas></div>
+</div>
+</div>
+
+<div class="panel">
+<h3 style="margin-top:0">Ringkasan Mengikut Tahun</h3>
+<div class="row">
+<div><canvas id="chartTahun" height="140"></canvas></div>
+</div>
+<table class="table" id="tblTahun">
+<thead><tr><th>Tahun</th><th class="right">L</th><th class="right">P</th><th class="right">Jumlah</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</div>
+
+<div class="panel">
+<h3 style="margin-top:0">Ringkasan Mengikut Kelas</h3>
+<table class="table" id="tblKelas">
+<thead>
+<tr>
+<th>#</th><th>Kelas</th><th class="right">Lelaki</th><th class="right">Perempuan</th><th class="right">Jumlah</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</div>
+</section>
+
+<!-- AKADEMIK -->
+<section id="akademik" class="tab hide">
+<div class="panel">
+<div class="row">
+<div>
+<label>Import CSV Peperiksaan</label>
+<input id="csvExam" type="file" accept=".csv">
+<div class="muted" style="margin-top:6px">
+Jangkaan lajur: <code>id,subjek,markah</code>
+<button class="btn" onclick="downloadTemplate('exam')">Templat CSV</button>
+</div>
+</div>
+<div>
+<label>Graf Purata Markah Mengikut Subjek</label>
+<canvas id="chartExam" height="120"></canvas>
+</div>
+</div>
+</div>
+<div class="panel">
+<h3 style="margin-top:0">Purata Markah Subjek</h3>
+<table class="table" id="tblExam">
+<thead><tr><th>Subjek</th><th class="right">Purata</th><th class="right">Bil Rekod</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</section>
+
+<!-- HEM -->
+<section id="hem" class="tab hide">
+<div class="panel">
+<div class="grid cols-3">
+<div>
+<label>Import CSV Kehadiran</label>
+<input id="csvHadir" type="file" accept=".csv">
+<div class="muted">Lajur: <code>id,tarikh,hadir(1/0)</code> <button class="btn" onclick="downloadTemplate('hadir')">Templat</button></div>
+</div>
+<div>
+<label>Import CSV Sahsiah/Insiden</label>
+<input id="csvSahsiah" type="file" accept=".csv">
+<div class="muted">Lajur: <code>id,tarikh,kategori</code> <button class="btn" onclick="downloadTemplate('sahsiah')">Templat</button></div>
+</div>
+<div>
+<label>Ringkasan</label>
+<div class="kpi">
+<div class="box"><div class="t">% Hadir (purata)</div><div class="v" id="hem_avg">-</div></div>
+<div class="box"><div class="t">Insiden (jumlah)</div><div class="v" id="hem_inc">-</div></div>
+<div class="box"><div class="t">RMT (bilangan)</div><div class="v" id="hem_rmt">-</div></div>
+<div class="box"><div class="t">Yatim (bilangan)</div><div class="v" id="hem_yatim">-</div></div>
+</div>
+</div>
+</div>
+</div>
+<div class="panel">
+<div class="grid cols-2">
+<div>
+<h3 style="margin:0 0 8px">Graf % Hadir Mengikut Kelas</h3>
+<canvas id="chartHadir" height="140"></canvas>
+</div>
+<div>
+<h3 style="margin:0 0 8px">Insiden Mengikut Kategori</h3>
+<canvas id="chartSahsiah" height="140"></canvas>
+</div>
+</div>
+</div>
+</section>
+
+<!-- KOKURIKULUM -->
+<section id="koko" class="tab hide">
+<div class="panel">
+<div class="row">
+<div>
+<label>Import CSV Kokurikulum</label>
+<input id="csvKoko" type="file" accept=".csv">
+<div class="muted">Lajur: <code>id,unit,pencapaian</code> <button class="btn" onclick="downloadTemplate('koko')">Templat</button></div>
+</div>
+<div>
+<label>Graf Penyertaan Unit</label>
+<canvas id="chartKoko" height="120"></canvas>
+</div>
+</div>
+</div>
+<div class="panel">
+<h3 style="margin-top:0">Pencapaian Kokurikulum (ringkas)</h3>
+<table class="table" id="tblKoko">
+<thead><tr><th>Unit</th><th class="right">Bil. Ahli</th><th class="right">Bil. Pencapaian</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</section>
+
+<!-- PENJAGA -->
+<section id="penjaga" class="tab hide">
+<div class="panel">
+<div class="row">
+<div>
+<label>Carian Murid</label>
+<input type="text" id="searchName" placeholder="Taip nama murid…" oninput="renderParent()">
+</div>
+<div class="row">
+<button class="btn" onclick="renderParent()">Segar Semula</button>
+<button class="btn" onclick="window.print()">Cetak / PDF</button>
+</div>
+</div>
+</div>
+<div class="panel" id="parentView">
+<div class="muted">Masukkan data & taip nama murid untuk lihat laporan penjaga.</div>
+</div>
+</section>
+
+<!-- SUMBER -->
+<section id="sumber" class="tab hide">
+<div class="panel">
+<h3 style="margin-top:0">Templat CSV</h3>
+<div class="chipgrid noprint">
+<button class="btn" onclick="downloadTemplate('murid')">Murid</button>
+<button class="btn" onclick="downloadTemplate('exam')">Peperiksaan</button>
+<button class="btn" onclick="downloadTemplate('hadir')">Kehadiran</button>
+<button class="btn" onclick="downloadTemplate('sahsiah')">Sahsiah</button>
+<button class="btn" onclick="downloadTemplate('koko')">Kokurikulum</button>
+<button class="btn" onclick="downloadTemplate('yuran')">Yuran</button>
+<button class="btn" onclick="downloadTemplate('beli')">Pembelian</button>
+</div>
+<p class="muted" style="margin-top:10px">Semua templat berpaksikan <code>id</code> murid yang sama bagi tujuan gabungan silang tab.</p>
+</div>
+</section>
+
+<!-- ARKIB -->
+<section id="arkib" class="tab hide">
+<div class="panel">
+<div class="row">
+<div>
+<label>Simpan set data semasa sebagai Arkib</label>
+<button class="btn primary" onclick="archiveSave()">Simpan Arkib</button>
+</div>
+<div>
+<label>Import Arkib (JSON)</label>
+<input id="jsonImport" type="file" accept=".json" onchange="archiveImport(event)">
+</div>
+</div>
+</div>
+<div class="panel">
+<h3 style="margin-top:0">Senarai Arkib</h3>
+<table class="table" id="tblArkib">
+<thead><tr><th>Tarikh</th><th>Butiran</th><th class="right noprint">Aksi</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</section>
+</main>
+
+<script>
+/* ---------- State ---------- */
+const DB = {
+murid: [], // {id,nama,jantina(L/P),kelas,tahun,yatim,rmt,keluarga,alamat}
+exam: [], // {id,subjek,markah}
+hadir: [], // {id,tanggal,hadir}
+sahsiah: [], // {id,tanggal,kategori}
+koko: [], // {id,unit,pencapaian}
+yuran: [], // {id,item,amaun,status}
+beli: [] // {id,item,amaun,tanggal}
+};
+let charts = {};
+
+/* ---------- Util ---------- */
+const by = k => (a,b)=> (a[k]>b[k]?1:a[k]<b[k]?-1:0);
+
+function parseCSV(text){
+// Basic CSV parser (handle quoted commas)
+const rows=[]; let i=0, cur='', inQ=false; let row=[];
+const push=()=>{row.push(cur);cur='';};
+for(const ch of text.replace(/\r/g,'')){
+if(ch === '"'){ inQ = !inQ; continue; }
+if(ch === ',' && !inQ){ push(); continue; }
+if(ch === '\n' && !inQ){ push(); rows.push(row); row=[]; continue; }
+cur += ch;
+}
+if(cur.length||row.length){ push(); rows.push(row); }
+// header + rows → objects
+const head = rows.shift().map(h=>h.trim().toLowerCase());
+return rows.filter(r=>r.length && r.some(x=>x!==''))
+.map(r=>{
+const o={};
+head.forEach((h,idx)=> o[h]= (r[idx]??'').trim());
+return o;
+});
+}
+function download(filename, text, type="text/plain"){
+const a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([text],{type}));
+a.download=filename; a.click(); URL.revokeObjectURL(a.href);
+}
+function sum(arr){return arr.reduce((a,b)=>a+(+b||0),0);}
+function groupBy(arr, key){ return arr.reduce((m,o)=>((m[o[key]]=m[o[key]]||[]).push(o),m),{}); }
+function uniq(arr){return [...new Set(arr)];}
+function pct(a,b){return b?Math.round((a/b)*100):0;}
+
+/* ---------- Templates ---------- */
+const TEMPLATES = {
+murid:`id,nama,jantina,kelas,tahun,yatim,rmt,keluarga,alamat
+M001,ALI BIN A,L,1 MARWA,1,0,1,K001,Kg Aman
+M002,SITI BT B,P,1 SAFA,1,0,0,K002,Kg Bestari`,
+exam:`id,subjek,markah
+M001,BM,78
+M001,BI,65
+M002,BM,84`,
+hadir:`id,tarikh,hadir
+M001,2025-01-03,1
+M001,2025-01-04,0
+M002,2025-01-03,1`,
+sahsiah:`id,tarikh,kategori
+M001,2025-01-10,Disiplin Ringan
+M001,2025-02-02,Sahsiah Baik
+M002,2025-01-22,Disiplin Ringan`,
+koko:`id,unit,pencapaian
+M001,Bola Sepak,Tempat 2 Zon
+M002,Robotik,Emas Negeri`,
+yuran:`id,item,amaun,status
+M001,Yuran PIBG,20,LUNAS
+M001,Insurans,10,LUNAS
+M002,Yuran PIBG,20,BELUM`,
+beli:`id,item,amaun,tarikh
+M001,Buku Tulis,12.5,2025-02-12
+M002,Lencana,5,2025-01-18`
+};
+function downloadTemplate(kind){
+download(`template_${kind}.csv`, TEMPLATES[kind], 'text/csv');
+}
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('#tabs button').forEach(btn=>{
+btn.onclick=()=>{
+document.querySelectorAll('#tabs button').forEach(b=>b.classList.remove('active'));
+btn.classList.add('active');
+document.querySelectorAll('section.tab').forEach(s=>s.classList.add('hide'));
+document.getElementById(btn.dataset.tab).classList.remove('hide');
+};
+});
+
+/* ---------- File inputs ---------- */
+document.getElementById('csvMurid').addEventListener('change', e=>handleCSV(e,'murid'));
+document.getElementById('csvExam').addEventListener('change', e=>handleCSV(e,'exam'));
+document.getElementById('csvHadir').addEventListener('change', e=>handleCSV(e,'hadir'));
+document.getElementById('csvSahsiah').addEventListener('change', e=>handleCSV(e,'sahsiah'));
+document.getElementById('csvKoko').addEventListener('change', e=>handleCSV(e,'koko'));
+
+async function handleCSV(e, kind){
+const f=e.target.files[0]; if(!f) return;
+const text = await f.text();
+const rows = parseCSV(text);
+DB[kind] = rows;
+localStorage.setItem('skcm_'+kind, JSON.stringify(rows));
+renderAll();
+}
+
+/* ---------- Restore persisted ---------- */
+['murid','exam','hadir','sahsiah','koko','yuran','beli'].forEach(k=>{
+const s=localStorage.getItem('skcm_'+k);
+if(s){ try{ DB[k]=JSON.parse(s);}catch{} }
+});
+
+/* ---------- Renderers ---------- */
+function renderAll(){ renderEnrol(); renderAkademik(); renderHEM(); renderKoko(); renderParent(); renderArkib(); }
+function clearData(){
+if(!confirm('Kosongkan semua data setempat?')) return;
+Object.keys(DB).forEach(k=>{DB[k]=[]; localStorage.removeItem('skcm_'+k);});
+renderAll();
+}
+
+/* ENROLMEN */
+function renderEnrol(){
+// Aggregates
+const M = DB.murid;
+const L = M.filter(x=> (x.jantina||'').toUpperCase()==='L').length;
+const P = M.filter(x=> (x.jantina||'').toUpperCase()==='P').length;
+const total = M.length;
+document.getElementById('kpi_total').textContent = total;
+document.getElementById('kpi_L').textContent = L;
+document.getElementById('kpi_P').textContent = P;
+document.getElementById('kpi_kelas').textContent = uniq(M.map(x=>x.kelas)).filter(Boolean).length;
+
+// by Kelas
+const gKelas = {};
+M.forEach(m=>{
+const k=(m.kelas||'—').trim();
+gKelas[k]=gKelas[k]||{kelas:k,L:0,P:0};
+if((m.jantina||'').toUpperCase()==='L') gKelas[k].L++;
+else if((m.jantina||'').toUpperCase()==='P') gKelas[k].P++;
+});
+const kelasArr = Object.values(gKelas).sort(by('kelas'));
+const tbKelas = document.querySelector('#tblKelas tbody'); tbKelas.innerHTML='';
+kelasArr.forEach((r,i)=>{
+const tr=document.createElement('tr');
+tr.innerHTML=`<td class="center">${i+1}</td><td>${r.kelas}</td>
+<td class="right">${r.L}</td><td class="right">${r.P}</td><td class="right">${r.L+r.P}</td>`;
+tbKelas.appendChild(tr);
+});
+// Chart kelas
+makeBar('chartKelas',
+{labels:kelasArr.map(r=>r.kelas),
+datasets:[{label:'L',data:kelasArr.map(r=>r.L)},{label:'P',data:kelasArr.map(r=>r.P)},{label:'Jumlah',data:kelasArr.map(r=>r.L+r.P)}]}
+);
+
+// by Tahun
+const gTahun = {};
+M.forEach(m=>{
+const t=(m.tahun||'—').toString().trim();
+gTahun[t]=gTahun[t]||{tahun:t,L:0,P:0};
+if((m.jantina||'').toUpperCase()==='L') gTahun[t].L++;
+else if((m.jantina||'').toUpperCase()==='P') gTahun[t].P++;
+});
+const tahunArr = Object.values(gTahun).sort((a,b)=> (a.tahun+'').localeCompare(b.tahun+'',undefined,{numeric:true}));
+const tbTahun=document.querySelector('#tblTahun tbody'); tbTahun.innerHTML='';
+tahunArr.forEach(r=>{
+const tr=document.createElement('tr');
+tr.innerHTML=`<td>${r.tahun}</td><td class="right">${r.L}</td><td class="right">${r.P}</td><td class="right">${r.L+r.P}</td>`;
+tbTahun.appendChild(tr);
+});
+makeBar('chartTahun',
+{labels:tahunArr.map(r=>r.tahun),
+datasets:[{label:'L',data:tahunArr.map(r=>r.L)},{label:'P',data:tahunArr.map(r=>r.P)},{label:'Jumlah',data:tahunArr.map(r=>r.L+r.P)}]}
+);
+}
+
+/* AKADEMIK */
+function renderAkademik(){
+const E = DB.exam;
+const bySub = {};
+E.forEach(r=>{
+const s=(r.subjek||'—').trim();
+const m = parseFloat(r.markah||'0');
+if(!isFinite(m)) return;
+bySub[s]=bySub[s]||{sum:0,cnt:0};
+bySub[s].sum+=m; bySub[s].cnt++;
+});
+const rows = Object.entries(bySub).map(([k,v])=>({subjek:k,avg: (v.cnt? (v.sum/v.cnt):0), cnt: v.cnt})).sort(by('subjek'));
+const tb=document.querySelector('#tblExam tbody'); tb.innerHTML='';
+rows.forEach(r=>{
+const tr=document.createElement('tr');
+tr.innerHTML=`<td>${r.subjek}</td><td class="right">${r.avg.toFixed(1)}</td><td class="right">${r.cnt}</td>`;
+tb.appendChild(tr);
+});
+makeBar('chartExam',{labels:rows.map(r=>r.subjek),datasets:[{label:'Purata',data:rows.map(r=>r.avg)}]});
+}
+
+/* HEM */
+function renderHEM(){
+const M=DB.murid, H=DB.hadir, S=DB.sahsiah;
+// purata hadir setiap murid → purata keseluruhan
+const g = groupBy(H,'id');
+const rates = Object.values(g).map(arr=>{
+const had = arr.filter(x=> (x.hadir||'')=='1').length;
+return pct(had, arr.length);
+});
+const avg = rates.length? Math.round(sum(rates)/rates.length):0;
+document.getElementById('hem_avg').textContent = avg+'%';
+document.getElementById('hem_inc').textContent = S.length||0;
+document.getElementById('hem_rmt').textContent = M.filter(x=>(x.rmt||'')=='1').length;
+document.getElementById('hem_yatim').textContent = M.filter(x=>(x.yatim||'')=='1').length;
+
+// hadir by kelas
+const kelasSet = uniq(M.map(x=>x.kelas).filter(Boolean));
+const kelasRate = kelasSet.map(k=>{
+const ids = M.filter(x=>x.kelas===k).map(x=>x.id);
+const arr = H.filter(x=> ids.includes(x.id));
+const byId = groupBy(arr,'id');
+const list = Object.values(byId).map(a=>pct(a.filter(x=>x.hadir=='1').length,a.length)).filter(x=>isFinite(x));
+return {kelas:k,avg: list.length? Math.round(sum(list)/list.length):0};
+}).sort(by('kelas'));
+makeBar('chartHadir',{labels:kelasRate.map(r=>r.kelas),datasets:[{label:'% Hadir',data:kelasRate.map(r=>r.avg)}]});
+
+// sahsiah by kategori
+const byCat = {};
+S.forEach(r=>{ const k=(r.kategori||'Lain-lain').trim(); byCat[k]=(byCat[k]||0)+1; });
+makeBar('chartSahsiah',{labels:Object.keys(byCat),datasets:[{label:'Bil Insiden',data:Object.values(byCat)}]});
+}
+
+/* KOKO */
+function renderKoko(){
+const K=DB.koko;
+const mem = {}; const ach={};
+K.forEach(r=>{ const u=(r.unit||'—').trim(); mem[u]=(mem[u]||0)+1; if((r.pencapaian||'').trim()) ach[u]=(ach[u]||0)+1; });
+const units = uniq([...Object.keys(mem),...Object.keys(ach)]).sort();
+const tb=document.querySelector('#tblKoko tbody'); tb.innerHTML='';
+units.forEach(u=>{
+const tr=document.createElement('tr');
+tr.innerHTML=`<td>${u}</td><td class="right">${mem[u]||0}</td><td class="right">${ach[u]||0}</td>`;
+tb.appendChild(tr);
+});
+makeBar('chartKoko',{labels:units,datasets:[{label:'Ahli',data:units.map(u=>mem[u]||0)},{label:'Pencapaian',data:units.map(u=>ach[u]||0)}]});
+}
+
+/* PENJAGA */
+function renderParent(){
+const q=(document.getElementById('searchName').value||'').toLowerCase().trim();
+const M= DB.murid.filter(x=>x.nama && x.nama.toLowerCase().includes(q)).slice(0,10);
+const el = document.getElementById('parentView');
+if(!q){ el.innerHTML='<div class="muted">Taip nama murid untuk melihat laporan ringkas.</div>'; return; }
+if(!M.length){ el.innerHTML='<div class="muted">Tiada padanan murid.</div>'; return; }
+const H=DB.hadir, E=DB.exam, S=DB.sahsiah, K=DB.koko, Y=DB.yuran, B=DB.beli;
+
+el.innerHTML = M.map(m=>{
+// hadir %
+const arr = H.filter(x=>x.id===m.id);
+const hadPct = arr.length? pct(arr.filter(x=>x.hadir=='1').length, arr.length):0;
+// exam avg
+const ex = E.filter(x=>x.id===m.id);
+const exAvg = ex.length? (sum(ex.map(x=>+x.markah||0))/ex.length).toFixed(1):'-';
+// sahsiah
+const inc = S.filter(x=>x.id===m.id).length;
+// koko
+const ku = uniq(K.filter(x=>x.id===m.id).map(x=>x.unit)).length;
+const ach = K.filter(x=>x.id===m.id && (x.pencapaian||'').trim()).length;
+// yuran/beli
+const due = Y.filter(x=>x.id===m.id && (x.status||'').toUpperCase()!=='LUNAS').reduce((a,b)=>a+(+b.amaun||0),0);
+const buy = B.filter(x=>x.id===m.id).reduce((a,b)=>a+(+b.amaun||0),0);
+
+return `
+<div class="panel" style="margin:8px 0;background:#0b1226">
+<div class="row">
+<div><div class="t">Nama</div><div class="v">${m.nama} <span class="pill">${m.kelas||'-'}</span></div></div>
+<div><div class="t">% Hadir</div><div class="v">${hadPct}%</div></div>
+<div><div class="t">Purata Akademik</div><div class="v">${exAvg}</div></div>
+<div><div class="t">Sahsiah</div><div class="v">${inc} insiden</div></div>
+<div><div class="t">Kokurikulum</div><div class="v">${ku} unit • ${ach} anugerah</div></div>
+<div><div class="t">Yuran Tertunggak</div><div class="v">RM ${due.toFixed(2)}</div></div>
+<div><div class="t">Jumlah Pembelian</div><div class="v">RM ${buy.toFixed(2)}</div></div>
+</div>
+</div>`;
+}).join('');
+}
+
+/* ARKIB */
+function exportSnapshot(){
+const snap = JSON.stringify(DB,null,2);
+download('skcm-snapshot.json', snap, 'application/json');
+}
+function archiveSave(){
+const key='skcm_archives';
+const list= JSON.parse(localStorage.getItem(key)||'[]');
+list.unshift({at:new Date().toISOString(), meta:{
+murid:DB.murid.length, exam:DB.exam.length, hadir:DB.hadir.length, sahsiah:DB.sahsiah.length, koko:DB.koko.length
+}});
+localStorage.setItem('skcm_archives', JSON.stringify(list));
+localStorage.setItem('skcm_archive_'+list[0].at, JSON.stringify(DB));
+renderArkib();
+}
+function renderArkib(){
+const key='skcm_archives';
+const list= JSON.parse(localStorage.getItem(key)||'[]');
+const tb=document.querySelector('#tblArkib tbody'); tb.innerHTML='';
+list.forEach(it=>{
+const tr=document.createElement('tr');
+tr.innerHTML=`<td>${new Date(it.at).toLocaleString()}</td>
+<td class="muted">murid:${it.meta.murid}, exam:${it.meta.exam}, hadir:${it.meta.hadir}, sahsiah:${it.meta.sahsiah}, koko:${it.meta.koko}</td>
+<td class="right noprint">
+<button class="btn" onclick="archiveLoad('${it.at}')">Muat</button>
+<button class="btn warn" onclick="archiveDownload('${it.at}')">Muat Turun</button>
+<button class="btn bad" onclick="archiveDelete('${it.at}')">Padam</button>
+</td>`;
+tb.appendChild(tr);
+});
+}
+function archiveLoad(id){
+const s=localStorage.getItem('skcm_archive_'+id); if(!s) return;
+const data=JSON.parse(s); Object.keys(DB).forEach(k=>DB[k]=data[k]||[]);
+Object.keys(DB).forEach(k=>localStorage.setItem('skcm_'+k,JSON.stringify(DB[k])));
+renderAll(); alert('Arkib dimuatkan.');
+}
+function archiveDownload(id){
+const s=localStorage.getItem('skcm_archive_'+id); if(!s) return;
+download('skcm-archive-'+id+'.json', s, 'application/json');
+}
+function archiveDelete(id){
+if(!confirm('Padam arkib ini?'))return;
+const key='skcm_archives';
+const list= JSON.parse(localStorage.getItem(key)||'[]').filter(x=>x.at!==id);
+localStorage.setItem(key, JSON.stringify(list));
+localStorage.removeItem('skcm_archive_'+id);
+renderArkib();
+}
+async function archiveImport(e){
+const f=e.target.files[0]; if(!f) return;
+const data=JSON.parse(await f.text());
+Object.keys(DB).forEach(k=>DB[k]=data[k]||[]);
+Object.keys(DB).forEach(k=>localStorage.setItem('skcm_'+k,JSON.stringify(DB[k])));
+renderAll(); alert('Arkib diimport.');
+}
+
+/* ---------- Chart helper ---------- */
+function makeBar(id, data){
+const ctx=document.getElementById(id);
+if(!ctx) return;
+if(charts[id]){ charts[id].data=data; charts[id].update(); return; }
+charts[id]= new Chart(ctx,{type:'bar',data,options:{
+responsive:true, maintainAspectRatio:false,
+plugins:{legend:{labels:{color:'#cbd5e1'}}},
+scales:{x:{ticks:{color:'#94a3b8'}}, y:{ticks:{color:'#94a3b8'}}}
+}});
+}
+
+/* ---------- Boot ---------- */
+renderAll();
+</script>
+</body>
+</html>
